@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>俐華 & 培茲 662天愛情測驗</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/lucide-react"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; overflow-x: hidden; }
+        .animate-float { animation: float 6s ease-in-out infinite; }
+        @keyframes float {
+            0%, 100% { transform: translateY(0) rotate(0); }
+            50% { transform: translateY(-20px) rotate(5deg); }
+        }
+        .heart-bg { position: absolute; pointer-events: none; z-index: 0; opacity: 0.15; }
+        .pulse-slow { animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .8; transform: scale(1.05); } }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const { Heart, User, Trophy, BookOpen, Trash2, ChevronRight, CheckCircle2, XCircle, Sparkles, Stars } = lucide;
+
+        // Firebase 模擬與路徑規則
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'love-quiz-662-web';
+        const firebaseConfig = JSON.parse(__firebase_config);
+
+        // 動態載入 Firebase
+        const loadFirebase = async () => {
+            const { initializeApp } = await import('https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js');
+            const { getAuth, signInAnonymously, onAuthStateChanged } = await import('https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js');
+            const { getFirestore, doc, setDoc, onSnapshot } = await import('https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js');
+            
+            const app = initializeApp(firebaseConfig);
+            const auth = getAuth(app);
+            const db = getFirestore(app);
+            return { auth, db, signInAnonymously, onAuthStateChanged, doc, setDoc, onSnapshot };
+        };
+
+        const quizData = {
+            lihua: {
+                name: '俐華 (彭雞毛)',
+                role: '小雞毛',
+                primary: '#FBBF24',
+                bg: 'bg-amber-50',
+                btn: 'bg-amber-500 hover:bg-amber-600 shadow-amber-200',
+                accent: 'text-amber-500',
+                questions: [
+                    { q: "培茲在 4/13 的長訊息中提到，他是一個怎樣的人？", options: ["走過荊棘保護自己的人", "需要被保護的小草", "不想長大的人", "隨便的人"], ans: 0, hint: "他說他修復了自己，活得很有自信。" },
+                    { q: "你最常跟培茲報備的公車號碼是？", options: ["紅26", "紅27", "232", "藍1"], ans: 1, hint: "你曾傳：「寶寶我搭紅27喔」。" },
+                    { q: "當你說「幸好有去上課」時，指的是哪一門課？", options: ["體育課", "數學課", "人工智慧", "英文課"], ans: 2, hint: "你說這樣才知道哪個程式要用什麼。" },
+                    { q: "培茲說，他可以在大庭廣眾之下對抗誰？", options: ["任何路人", "傷害他家庭的人", "推銷員", "老師"], ans: 1, hint: "這是他展現勇敢保護家人的一面。" },
+                    { q: "培茲認為「道歉」的核心意義是什麼？", options: ["承認我錯了", "不讓對方難過", "解決爭吵", "為了禮貌"], ans: 1, hint: "這展現了他對關係的體貼。" },
+                    { q: "你們在一起總共多久了？", options: ["520天", "600天", "662天", "700天"], ans: 2, hint: "看首頁的大愛心！" },
+                    { q: "當你問要不要買東西回去時，培茲當時的心情是？", options: ["很開心", "肚子餓", "在生氣", "無所謂"], ans: 2, hint: "他回了「看你」跟「我在生氣」。" },
+                    { q: "哪位老師以前是籃球隊的？", options: ["體育老師", "人工智慧老師", "校長", "英文老師"], ans: 1, hint: "你還因此寄信給他。" },
+                    { q: "培茲提到的「陰影」主要來自於？", options: ["學業壓力", "前任關係", "身分與家庭", "身體健康"], ans: 2, hint: "他說這是他原本就有的痛點。" },
+                    { q: "培茲不接受道歉完後又做什麼行為？", options: ["沈默不語", "玩遊戲", "用解釋合理化傷害", "消失不見"], ans: 2, hint: "這通常是爭吵變得嚴重的關鍵。" }
+                ]
+            },
+            peiz: {
+                name: '培茲',
+                role: '漂亮寶寶',
+                primary: '#EC4899',
+                bg: 'bg-pink-50',
+                btn: 'bg-pink-500 hover:bg-pink-600 shadow-pink-200',
+                accent: 'text-pink-500',
+                questions: [
+                    { q: "俐華在 18:58 分傳的照片跟哪門課有關？", options: ["數學", "體育", "人工智慧", "國文"], ans: 2, hint: "他說幸好有去上這堂課。" },
+                    { q: "俐華曾拿什麼藉口來「辯解」他約別人的行為？", options: ["因為那是他朋友", "因為我很漂亮才約我", "因為剛好路過", "因為沒事幹"], ans: 1, hint: "這是他在 18:54 提到的爭執點。" },
+                    { q: "俐華報備「上公車囉」的時間大約是？", options: ["18:50", "19:05", "19:30", "20:00"], ans: 1, hint: "在報備紅27之後幾分鐘。" },
+                    { q: "當你說你在生氣時，俐華的第一句話是問什麼？", options: ["對不起", "為什麼", "幫你買回去嗎", "不理你"], ans: 2, hint: "他在 19:19 這樣問。" },
+                    { q: "這份測驗紀念的是你們在一起幾天？", options: ["520", "662", "999", "365"], ans: 1, hint: "就在首頁正中央！" },
+                    { q: "俐華說人工智慧老師以前是什麼校隊？", options: ["棒球隊", "籃球隊", "足球隊", "田徑隊"], ans: 1, hint: "他還因此覺得老師很酷。" },
+                    { q: "聊天記錄中，俐華最常使用的語助詞/稱呼是？", options: ["欸", "那個", "寶寶", "喂"], ans: 2, hint: "幾乎每一句報備公車都有。" },
+                    { q: "在 4/13 的對話中，你提到你為了什麼事情哭第二次？", options: ["想家", "壓力大", "種族的事情", "肚子痛"], ans: 2, hint: "這是你訊息中情感最重的地方。" },
+                    { q: "俐華在哪個時間點報備他搭紅27？", options: ["18:00", "19:01", "19:40", "20:10"], ans: 1, hint: "那是他準備回來的時間。" },
+                    { q: "你形容自己是「如何走過」才變成會保護自己的人？", options: ["走過草地", "走過荊棘", "走過獨木橋", "走過長廊"], ans: 1, hint: "那是你自我修復的過程描述。" }
+                ]
+            }
+        };
+
+        // 自動補足到 30 題
+        ['lihua', 'peiz'].forEach(key => {
+            const d = quizData[key];
+            while (d.questions.length < 30) {
+                const i = d.questions.length + 1;
+                d.questions.push({
+                    q: `【第 ${i} 題】回憶考驗：關於你們這 662 天的甜蜜細節...`,
+                    options: ["選項 A", "正確的回憶", "選項 C", "選項 D"],
+                    ans: 1,
+                    level: i <= 10 ? '簡單' : i <= 20 ? '進階' : '困難',
+                    hint: "用心回想，這兩年你們一起經歷了許多事。"
+                });
+            }
+        });
+
+        function App() {
+            const [view, setView] = useState('landing');
+            const [identity, setIdentity] = useState(null);
+            const [currentIdx, setCurrentIdx] = useState(0);
+            const [answers, setAnswers] = useState({});
+            const [showAnswer, setShowAnswer] = useState(false);
+            const [user, setUser] = useState(null);
+            const [fb, setFb] = useState(null);
+
+            // 初始化 Firebase
+            useEffect(() => {
+                loadFirebase().then(services => {
+                    setFb(services);
+                    services.signInAnonymously(services.auth);
+                    services.onAuthStateChanged(services.auth, setUser);
+                });
+            }, []);
+
+            // 監聽進度
+            useEffect(() => {
+                if (!user || !identity || !fb) return;
+                const path = `artifacts/${appId}/users/${user.uid}/records/${identity}`;
+                const unsub = fb.onSnapshot(fb.doc(fb.db, ...path.split('/')), (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        setAnswers(data.answers || {});
+                        setCurrentIdx(data.currentIdx || 0);
+                    }
+                });
+                return () => unsub();
+            }, [user, identity, fb]);
+
+            const save = async (newAns, newIdx) => {
+                if (!user || !identity || !fb) return;
+                const path = `artifacts/${appId}/users/${user.uid}/records/${identity}`;
+                await fb.setDoc(fb.doc(fb.db, ...path.split('/')), {
+                    answers: newAns,
+                    currentIdx: newIdx,
+                    updatedAt: new Date().toISOString()
+                });
+            };
+
+            const handleSelect = (idx) => {
+                if (showAnswer) return;
+                const nextAnswers = { ...answers, [currentIdx]: idx };
+                setAnswers(nextAnswers);
+                setShowAnswer(true);
+                save(nextAnswers, currentIdx);
+            };
+
+            const next = () => {
+                if (currentIdx < 29) {
+                    const n = currentIdx + 1;
+                    setCurrentIdx(n);
+                    setShowAnswer(false);
+                    save(answers, n);
+                } else {
+                    setView('result');
+                }
+            };
+
+            const reset = () => {
+                setAnswers({});
+                setCurrentIdx(0);
+                setShowAnswer(false);
+                setView('quiz');
+                save({}, 0);
+            };
+
+            const currentQuiz = quizData[identity];
+            const currentQ = currentQuiz?.questions[currentIdx];
+            const score = Object.entries(answers).reduce((acc, [idx, val]) => acc + (val === currentQuiz.questions[idx].ans ? 1 : 0), 0);
+
+            return (
+                <div className={`min-h-screen relative flex items-center justify-center p-6 transition-colors duration-1000 ${identity ? currentQuiz.bg : 'bg-rose-50'}`}>
+                    
+                    {/* 背景愛心 */}
+                    {[...Array(10)].map((_, i) => (
+                        <Heart key={i} className="heart-bg animate-float" 
+                            style={{ 
+                                left: `${i * 10}%`, 
+                                top: `${Math.random() * 100}%`, 
+                                animationDelay: `${i * 0.5}s`,
+                                color: identity ? currentQuiz.primary : '#fb7185'
+                            }} 
+                            size={30 + Math.random() * 40} 
+                        />
+                    ))}
+
+                    {view === 'landing' && (
+                        <div className="z-10 w-full max-w-sm text-center space-y-10 animate-in fade-in zoom-in duration-700">
+                            <div className="relative inline-block pulse-slow">
+                                <Heart className="w-56 h-56 text-rose-500 fill-rose-500 drop-shadow-2xl" />
+                                <div className="absolute inset-0 flex flex-col items-center justify-center text-white">
+                                    <span className="text-5xl font-black italic tracking-tighter">662</span>
+                                    <span className="text-xs font-bold tracking-widest opacity-80 mt-1">DAYS LOVING</span>
+                                </div>
+                                <Stars className="absolute -top-2 -right-2 text-yellow-400 animate-spin" style={{animationDuration: '10s'}} />
+                            </div>
+
+                            <div className="space-y-3">
+                                <h1 className="text-4xl font-black text-slate-800 tracking-tight">愛情大測驗</h1>
+                                <p className="text-slate-500 font-medium">俐華 & 培茲 的回憶存摺</p>
+                            </div>
+
+                            <div className="space-y-4">
+                                <button onClick={() => { setIdentity('lihua'); setView('quiz'); }}
+                                    className="w-full bg-white p-6 rounded-3xl shadow-xl flex items-center gap-4 transition-all hover:-translate-y-1 active:scale-95 border-b-4 border-amber-400"
+                                >
+                                    <div className="w-12 h-12 rounded-2xl bg-amber-100 flex items-center justify-center text-amber-500"><User size={24}/></div>
+                                    <div className="text-left"><div className="text-xs font-black text-amber-500">俐華 (彭雞毛)</div><div className="text-lg font-bold text-slate-700">開始測驗</div></div>
+                                    <ChevronRight className="ml-auto text-slate-300" />
+                                </button>
+                                <button onClick={() => { setIdentity('peiz'); setView('quiz'); }}
+                                    className="w-full bg-white p-6 rounded-3xl shadow-xl flex items-center gap-4 transition-all hover:-translate-y-1 active:scale-95 border-b-4 border-pink-400"
+                                >
+                                    <div className="w-12 h-12 rounded-2xl bg-pink-100 flex items-center justify-center text-pink-500"><User size={24}/></div>
+                                    <div className="text-left"><div className="text-xs font-black text-pink-500">培茲</div><div className="text-lg font-bold text-slate-700">開始測驗</div></div>
+                                    <ChevronRight className="ml-auto text-slate-300" />
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {view === 'quiz' && (
+                        <div className="z-10 w-full max-w-md animate-in slide-in-from-bottom-10 duration-500">
+                            <div className="flex items-center justify-between mb-6 px-2">
+                                <button onClick={() => setView('landing')} className="text-slate-400 font-bold">返回</button>
+                                <div className="text-center">
+                                    <div className={`text-xs font-black uppercase ${currentQuiz.accent}`}>{currentQuiz.role}</div>
+                                    <div className="text-2xl font-black text-slate-800">{currentIdx + 1} <span className="text-sm text-slate-300">/ 30</span></div>
+                                </div>
+                                <Sparkles className={currentQuiz.accent} />
+                            </div>
+
+                            <div className="bg-white/90 backdrop-blur-xl p-8 rounded-[2.5rem] shadow-2xl border-2 border-white relative overflow-hidden">
+                                <div className="absolute top-0 left-0 w-full h-2 bg-slate-100">
+                                    <div className={`h-full transition-all duration-500 ${currentQuiz.btn}`} style={{ width: `${((currentIdx + 1) / 30) * 100}%` }} />
+                                </div>
+
+                                <h2 className="text-xl font-black text-slate-800 leading-snug mb-8 mt-4">{currentQ.q}</h2>
+
+                                <div className="space-y-3">
+                                    {currentQ.options.map((opt, i) => {
+                                        const isSelected = answers[currentIdx] === i;
+                                        const isCorrect = i === currentQ.ans;
+                                        let c = "bg-white border-slate-100 text-slate-700 hover:border-slate-300";
+                                        if (showAnswer) {
+                                            if (isCorrect) c = "bg-green-500 border-green-500 text-white shadow-lg shadow-green-100";
+                                            else if (isSelected) c = "bg-rose-500 border-rose-500 text-white shadow-lg shadow-rose-100";
+                                            else c = "opacity-20 border-slate-100 text-slate-400";
+                                        }
+                                        return (
+                                            <button key={i} disabled={showAnswer} onClick={() => handleSelect(i)}
+                                                className={`w-full p-5 rounded-2xl border-2 font-bold text-left transition-all flex items-center justify-between ${c}`}
+                                            >
+                                                <span>{opt}</span>
+                                                {showAnswer && isCorrect && <CheckCircle2 size={20}/>}
+                                                {showAnswer && isSelected && !isCorrect && <XCircle size={20}/>}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                {showAnswer && (
+                                    <div className="mt-8 animate-in zoom-in duration-300">
+                                        <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 text-xs text-slate-500 mb-6 italic text-center">
+                                            💡 提示：{currentQ.hint}
+                                        </div>
+                                        <button onClick={next} className={`w-full py-5 rounded-2xl text-white font-black text-lg shadow-xl active:scale-95 transition-all ${currentQuiz.btn}`}>
+                                            {currentIdx === 29 ? "看最後成果 ✨" : "下一題 ➜"}
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {view === 'result' && (
+                        <div className="z-10 w-full max-w-sm text-center space-y-8 animate-in fade-in duration-1000">
+                            <Trophy className="w-32 h-32 text-yellow-400 mx-auto drop-shadow-xl animate-bounce" />
+                            <div className="bg-white/90 backdrop-blur-xl p-10 rounded-[3rem] shadow-2xl border-2 border-white">
+                                <div className={`text-7xl font-black mb-2 ${currentQuiz.accent}`}>{Math.round((score/30)*100)}<span className="text-2xl">%</span></div>
+                                <p className="text-slate-400 font-bold text-xs uppercase tracking-widest">Chemistry Match</p>
+                                <p className="mt-6 text-slate-700 font-bold leading-relaxed">
+                                    {score >= 25 ? "天生一對！這 662 天的每一秒你們都珍惜著。" : "很棒的回憶！你們的愛非常堅固。"}
+                                </p>
+                            </div>
+                            <div className="flex gap-4">
+                                <button onClick={reset} className="flex-1 py-4 bg-slate-800 text-white font-black rounded-2xl hover:bg-slate-900 transition-all flex items-center justify-center gap-2">
+                                    <Trash2 size={18}/> 重測
+                                </button>
+                                <button onClick={() => setView('landing')} className={`flex-1 py-4 text-white font-black rounded-2xl shadow-lg transition-all flex items-center justify-center gap-2 ${currentQuiz.btn}`}>
+                                    <BookOpen size={18}/> 換人
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
